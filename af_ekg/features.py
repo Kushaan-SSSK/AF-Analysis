@@ -208,8 +208,9 @@ def load_leads(path, leads=('Raw Ch 1', 'Raw Ch 2')):
     export = read_export(path)
     out = {}
     for lead in leads:
-        if lead in export:
-            frame, fs = decimate(export.dropna(subset=[lead]).reset_index(drop=True))
+        if lead in export and export[lead].notna().sum() >= 2:
+            # Fill gaps rather than drop rows, so a window covers the same seconds on both leads.
+            frame, fs = decimate(export.assign(**{lead: export[lead].interpolate(limit_direction='both')}))
             raw = frame[lead].to_numpy()
             out[lead] = Lead(fs, clean_ecg(raw, fs), display_filter(raw, fs))
     return out
