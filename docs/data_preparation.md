@@ -68,6 +68,14 @@ To score the new recordings without retraining:
 python predict.py path/to/dataset/recordings/xx/*.txt --mode sensitive --report review.html
 ```
 
+If the recordings come from a different setup than the published dataset, check the thresholds on them first. With rhythm calls for at least 10 AF and 10 non-AF recordings:
+
+```
+python calibrate.py --dataset path/to/dataset --lab XX
+```
+
+This prints how many AF and non-AF recordings the shipped and the re-tuned thresholds get right, checks each re-tuned threshold on mice left out of the tuning, and saves `models/af_model_xx.joblib` with whichever threshold did better for each mode. Pass it to `predict.py --model` for the rest of your recordings.
+
 To see every recording with its metadata in one page, run `databank_report.py --databank path/to/dataset`.
 
 To add your recordings to the published dataset, point `--out` at the folder where you unzipped it. The script appends to its `recordings.csv` and numbers your recordings after any existing ones from your lab. Then retrain with `train.py --databank path/to/dataset`.

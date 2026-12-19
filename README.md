@@ -69,6 +69,15 @@ python predict.py path/to/exports/*.txt --mode sensitive --csv review_list.csv -
 python prepare_dataset.py --exports path/to/exports --metadata metadata.csv --lab XX --out path/to/dataset
 ```
 
+**Use the software on a new lab's data.** The model ranks recordings well across labs, but the best threshold can shift with the recording setup. If you have rhythm calls for some of your recordings, prepare them as above and re-tune the two thresholds on them:
+
+```bash
+python calibrate.py --dataset path/to/dataset --lab XX
+python predict.py path/to/new/*.txt --model models/af_model_xx.joblib --mode sensitive
+```
+
+The thresholds are chosen by the same rules as in training: the balanced threshold maximises balanced accuracy, and the sensitive threshold keeps 97% of your AF recordings (`--recall` changes this). Thresholds tuned on a handful of recordings are often worse than the shipped ones, so each re-tuned threshold is checked by leaving one mouse out of the tuning at a time, and it is kept only if it does better on the left-out mice. The model itself is not changed. Label at least 10 AF and 10 non-AF recordings, from different mice where possible; with fewer, the script does not save unless you pass `--force`.
+
 **Review a whole dataset.**
 
 ```bash
@@ -81,7 +90,7 @@ python databank_report.py --databank path/to/dataset --out databank_report.html
 python train.py --databank path/to/dataset
 ```
 
-This writes `models/af_model.joblib`, `cv_metrics.csv` and `cv_predictions.csv`. Retraining on the published dataset reproduces the model in `models/` exactly. `--no-noise-step` trains without the denoising step, and `--row-order-seed N` shuffles the training rows to check how much results depend on row order.
+This writes `models/af_model.joblib`, `cv_metrics.csv` and `cv_predictions.csv`. Retraining on the published dataset reproduces the model in `models/` exactly. Window features are cached in `build/windows.csv`, and recordings added to the dataset later are extracted and appended automatically. A new lab is treated as its own group for cross-validation if it has at least 5 AF and 5 non-AF mice, otherwise it is pooled with the SF and MS recordings. `--no-noise-step` trains without the denoising step, and `--row-order-seed N` shuffles the training rows to check how much results depend on row order.
 
 ## Repository contents
 
@@ -94,6 +103,7 @@ This writes `models/af_model.joblib`, `cv_metrics.csv` and `cv_predictions.csv`.
 | `af_ekg/pipeline.py` | Full analysis of one recording |
 | `af_ekg/report.py` | HTML review page |
 | `predict.py` | Scoring and review list |
+| `calibrate.py` | Re-tunes the thresholds on a lab's own labelled recordings |
 | `prepare_dataset.py` | Converts LabScribe exports and metadata into the dataset format |
 | `databank_report.py` | Review page for a whole dataset |
 | `train.py` | Cross-validation and training |

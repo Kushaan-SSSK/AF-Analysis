@@ -17,10 +17,23 @@ from xgboost import XGBClassifier
 from .features import ANALYSIS_START_S, MODEL_FEATURES
 
 # SF and MS are pooled for stratification and threshold choice because each
-# lab has fewer than five non-AF animals.
+# lab has fewer than five non-AF animals. New labs that small join the same pool.
 COHORT = {'JJ': 'jj', 'SF': 'sf_ms', 'MS': 'sf_ms'}
+SMALL_LAB_POOL = 'sf_ms'
+MIN_ANIMALS_PER_CLASS = 5
 MODES = ('balanced', 'sensitive')
 SENSITIVE_RECALL = 0.97
+
+
+def assign_cohorts(recordings):
+    """Cohort of each recording. A new lab is its own cohort if it has enough AF and non-AF animals."""
+    cohort = recordings.lab.map(COHORT)
+    animals = recordings.groupby(['lab', 'animal']).af_label.max().reset_index()
+    for lab in recordings.lab[cohort.isna()].unique():
+        counts = animals[animals.lab == lab].af_label.value_counts()
+        large = min(counts.get(0, 0), counts.get(1, 0)) >= MIN_ANIMALS_PER_CLASS
+        cohort[recordings.lab == lab] = lab.lower() if large else SMALL_LAB_POOL
+    return cohort
 
 
 def feature_matrix(windows):

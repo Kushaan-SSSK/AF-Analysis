@@ -10,7 +10,7 @@ import joblib
 import pandas as pd
 
 from af_ekg import analyze_recording
-from af_ekg.model import COHORT, cross_validate, first_block, fit, summarize, tune_thresholds
+from af_ekg.model import assign_cohorts, cross_validate, first_block, fit, summarize, tune_thresholds
 
 
 def recording_windows(args):
@@ -22,6 +22,19 @@ def build_windows(databank, recordings, workers, noise_step):
     jobs = [(r.recording_id, databank / r.file, noise_step) for r in recordings.itertuples()]
     with ProcessPoolExecutor(workers) as pool:
         return pd.concat(pool.map(recording_windows, jobs), ignore_index=True)
+
+
+def cached_windows(databank, recordings, cache, workers, noise_step):
+    """Window features from the cache, extracting any recordings it does not have yet."""
+    windows = pd.read_csv(cache) if cache.exists() else pd.DataFrame(columns=['recording_id'])
+    missing = recordings[~recordings.recording_id.isin(windows.recording_id)]
+    if len(missing):
+        print(f'Extracting window features for {len(missing)} recordings')
+        added = build_windows(databank, missing, workers, noise_step)
+        windows = added if windows.empty else pd.concat([windows, added], ignore_index=True)
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        windows.to_csv(cache, index=False)
+    return windows
 
 
 def main():
@@ -39,15 +52,10 @@ def main():
     recordings = table[table.used_in_model == 'yes'].copy()
     recordings['af_label'] = recordings.af_label.astype(int)
     recordings['animal'] = recordings.lab + ':' + recordings.animal_id
-    recordings['cohort'] = recordings.lab.map(COHORT)
+    recordings['cohort'] = assign_cohorts(recordings)
     recordings = recordings[['recording_id', 'file', 'lab', 'animal', 'cohort', 'af_label']]
 
-    if args.cache.exists():
-        windows = pd.read_csv(args.cache)
-    else:
-        windows = build_windows(args.databank, recordings, args.workers, not args.no_noise_step)
-        args.cache.parent.mkdir(parents=True, exist_ok=True)
-        windows.to_csv(args.cache, index=False)
+    windows = cached_windows(args.databank, recordings, args.cache, args.workers, not args.no_noise_step)
     windows = windows.merge(recordings.drop(columns='file'), on='recording_id', validate='many_to_one')
     order = sorted(recordings.recording_id)
     if args.row_order_seed is not None:
